@@ -58,6 +58,8 @@
   .badge.google { background:#1f3b6e; color:#9ec1ff; }
   .badge.x { background:#e8e8e8; color:#000; }
   .stat { font-size:calc(var(--fs) * .55); color:var(--fg-mid); text-align:right; flex-shrink:0; min-width:calc(var(--fs) * 3); }
+  .substat { font-size:calc(var(--fs) * .5); font-weight:600; color:var(--fg-mid); margin-top:2px; }
+  .medline { font-size:calc(var(--fs) * .55); font-weight:700; color:var(--accent-bright); padding:4px 0 2px; }
   .stat small { display:block; font-size:.8em; color:var(--fg-dim); }
   .detail { padding:2px 18px 16px calc(18px + var(--fs) * 1.5 + 14px); }
   .news { display:block; font-size:calc(var(--fs) * .6); line-height:1.35; color:var(--fg); text-decoration:none; padding:10px 14px; margin-top:6px; background:#101010; border-radius:12px; }
@@ -185,6 +187,7 @@
     if (isNaN(d)) return '--:--';
     return d.toLocaleTimeString('en-GB', { timeZone:'Asia/Seoul', hour:'2-digit', minute:'2-digit', hour12:false });
   }
+  function fmtRank(n) { return n == null ? '-' : String(Math.round(n * 10) / 10); }
   function fmtNum(n) {
     if (n == null) return '';
     if (n >= 1e6) return (n / 1e6).toFixed(n >= 1e7 ? 0 : 1).replace(/\.0$/, '') + 'M';
@@ -278,13 +281,13 @@
     const isOpen = open.has(key);
     const catLabel = t.customs.length ? t.customs[0].name : DEF_LABEL[t.defKey] || '기타';
     const catHtml = '<span class="cat' + (t.customs.length ? ' c' : '') + '">' + esc(catLabel) + '</span>';
-    let stat;
+    let stat; let sub = '';
     if (ui.mode === 'live') {
       const tr = it.source === 'x' ? (it.trafficText ? it.trafficText + ' 게시물' : '') : (it.trafficText ? it.trafficText + ' 검색' : '');
       stat = '<div class="stat">' + esc(tr) + '</div>';
     } else {
-      stat = '<div class="stat">등장 ' + it.appearances + '회 · 최고 ' + it.bestRank + '위<small>' +
-        (it.maxTraffic ? '최대 ' + fmtNum(it.maxTraffic) : '평균 ' + it.avgRank + '위') + '</small></div>';
+      stat = '<div class="stat">' + (it.maxTraffic ? '최대 ' + esc(fmtNum(it.maxTraffic)) : '') + '</div>';
+      sub = '<div class="substat">등장 ' + it.appearances + '회 · ' + it.days + '일 · 최고 ' + it.bestRank + '위 · 중앙 ' + fmtRank(it.medianRank) + '위</div>';
     }
     let detail = '';
     if (isOpen) {
@@ -292,10 +295,11 @@
       const ext = it.source === 'x'
         ? '<a class="news ext" target="_blank" rel="noopener" href="https://x.com/search?q=' + encodeURIComponent(it.keyword) + '">X에서 검색 ↗</a>'
         : '<a class="news ext" target="_blank" rel="noopener" href="https://www.google.com/search?q=' + encodeURIComponent(it.keyword) + '&tbm=nws">Google 뉴스에서 검색 ↗</a>';
-      detail = '<div class="detail">' + (news || '<div class="nonews">저장된 관련 뉴스가 없어요.</div>') + ext + '</div>';
+      const med = ui.mode === 'period' ? '<div class="medline">하루 등장 중앙값 ' + fmtRank(it.medianDailyAppearances) + '회</div>' : '';
+      detail = '<div class="detail">' + med + (news || '<div class="nonews">저장된 관련 뉴스가 없어요.</div>') + ext + '</div>';
     }
     return '<div class="item' + (isOpen ? ' open' : '') + '"><div class="row" data-key="' + esc(key) + '"><div class="rank">' + n + '</div>' +
-      '<div class="kw">' + esc(it.keyword) + catHtml + '</div><span class="badge ' + it.source + '">' + (it.source === 'x' ? 'X' : 'Google') + '</span>' + stat + '</div>' + detail + '</div>';
+      '<div class="kw">' + esc(it.keyword) + catHtml + sub + '</div><span class="badge ' + it.source + '">' + (it.source === 'x' ? 'X' : 'Google') + '</span>' + stat + '</div>' + detail + '</div>';
   }
 
   // ---------- events ----------

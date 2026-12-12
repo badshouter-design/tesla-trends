@@ -117,12 +117,11 @@ function updateSnapshot(items, sources, nowIso) {
   for (const it of items) {
     const key = it.source + '|' + it.keyword.toLowerCase();
     let e = snap.entries[key];
-    if (!e) e = snap.entries[key] = { keyword: it.keyword, source: it.source, appearances: 0, bestRank: it.rank, rankScoreSum: 0, ranks: {}, maxTraffic: null, firstSeen: nowIso, lastSeen: nowIso, category: it.category, news: [] };
+    if (!e) e = snap.entries[key] = { keyword: it.keyword, source: it.source, appearances: 0, bestRank: it.rank, ranks: {}, maxTraffic: null, firstSeen: nowIso, lastSeen: nowIso, category: it.category, news: [] };
     e.appearances++;
     e.ranks = e.ranks || {};
     e.ranks[it.rank] = (e.ranks[it.rank] || 0) + 1; // rank histogram (for exact median later)
     e.bestRank = Math.min(e.bestRank, it.rank);
-    e.rankScoreSum += Math.max(1, MAX_RANK + 1 - it.rank);
     if (it.traffic != null) e.maxTraffic = Math.max(e.maxTraffic ?? 0, it.traffic);
     e.lastSeen = nowIso;
     e.category = it.category;
@@ -152,27 +151,46 @@ function buildPeriod(name, windowDays, today, nowIso) {
     const s = readJson(path.join(dir, d + '.json'), null);
     if (s) days.push(s);
   }
+  // Merge the per-day aggregates of the window per keyword+source.
   const merged = new Map();
   let runs = 0;
   for (const s of days) {
     runs += s.runs.total;
     for (const [key, e] of Object.entries(s.entries)) {
       let m = merged.get(key);
-      if (!m) { m = { ...e, news: e.news || [] }; merged.set(key, m); continue; }
+      if (!m) { m = { keyword: e.keyword, source: e.source, appearances: 0, bestRank: e.bestRank, hist: {}, daily: [], maxTraffic: null, firstSeen: e.firstSeen, lastSeen: e.lastSeen, category: e.category, news: e.news || [] }; merged.set(key, m); }
       m.appearances += e.appearances;
-      m.rankScoreSum += e.rankScoreSum;
+      m.daily.push(e.appearances);               // one entry per day the keyword appeared
       m.bestRank = Math.min(m.bestRank, e.bestRank);
+      for (const [r, c] of Object.entries(e.ranks || {})) m.hist[r] = (m.hist[r] || 0) + c;
       if (e.maxTraffic != null) m.maxTraffic = Math.max(m.maxTraffic ?? 0, e.maxTraffic);
       if (e.firstSeen < m.firstSeen) m.firstSeen = e.firstSeen;
       if (e.lastSeen >= m.lastSeen) { m.lastSeen = e.lastSeen; m.category = e.category; if (e.news?.length) m.news = e.news; }
     }
   }
-  const all = [...merged.values()].map((e) => ({
-    keyword: e.keyword, source: e.source, appearances: e.appearances, bestRank: e.bestRank,
-    avgRank: Math.round((MAX_RANK + 1 - e.rankScoreSum / e.appearances) * 10) / 10,
-    score: e.rankScoreSum, maxTraffic: e.maxTraffic, firstSeen: e.firstSeen, lastSeen: e.lastSeen,
-    category: e.category, news: e.news,
-  }));
+  // Exact median of a rank histogram {rank: count}.
+  const medianHist = (hist) => {
+    const rs = Object.keys(hist).map(Number).sort((x, y) => x - y);
+    const n = rs.reduce((t, r) => t + hist[r], 0);
+    if (!n) return null;
+    const at = (idx) => { let c = 0; for (const r of rs) { c += hist[r]; if (idx < c) return r; } return rs[rs.length - 1]; };
+    return n % 2 ? at((n - 1) / 2) : (at(n / 2 - 1) + at(n / 2)) / 2;
+  };
+  const medianArr = (arr) => { const a = [...arr].sort((x, y) => x - y); const n = a.length; return n % 2 ? a[(n - 1) / 2] : (a[n / 2 - 1] + a[n / 2]) / 2; };
+  const all = [...merged.values()].map((e) => {
+    const medianRank = medianHist(e.hist) ?? e.bestRank;
+    return {
+      keyword: e.keyword, source: e.source,
+      appearances: e.appearances,                       // total 15-min runs it appeared in
+      days: e.daily.length,                             // distinct days it appeared
+      bestRank: e.bestRank,
+      medianRank,                                       // exact median over all appearances
+      medianDailyAppearances: medianArr(e.daily),       // median of daily counts (days it appeared)
+      // Combined score: frequent AND high-ranked keywords win. A lower medianRank number = better rank.
+      score: Math.round(e.appearances * (MAX_RANK + 1 - medianRank) * 10) / 10,
+      maxTraffic: e.maxTraffic, firstSeen: e.firstSeen, lastSeen: e.lastSeen, category: e.category, news: e.news,
+    };
+  });
   const items = [];
   for (const src of ['google', 'x']) {
     items.push(...all.filter((x) => x.source === src).sort((a, b) => b.score - a.score || a.bestRank - b.bestRank).slice(0, TOP_PER_SOURCE));
