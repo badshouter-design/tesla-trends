@@ -2,6 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="UTF-8" />
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
 <meta name="theme-color" content="#0a0a0a" />
 <title>트렌드 디스플레이</title>
@@ -17,7 +18,7 @@
   #app { display:flex; flex-direction:column; height:100%; }
   .hidden { display:none !important; }
 
-  .topbar { flex-shrink:0; display:flex; gap:10px; align-items:center; padding:8px 14px; background:var(--bg2); border-bottom:1px solid #222; }
+  .topbar { flex-shrink:0; display:flex; flex-wrap:wrap; gap:10px; align-items:center; padding:8px 14px; background:var(--bg2); border-bottom:1px solid #222; }
   .title { font-size:22px; font-weight:800; white-space:nowrap; margin-right:4px; }
   .title b { color:var(--accent); }
   .spacer { flex:1; }
@@ -48,10 +49,10 @@
   .list { flex:1; overflow-y:auto; -webkit-overflow-scrolling:touch; padding:10px 14px 30px; }
   .item { background:var(--bg2); border-radius:var(--radius); margin-bottom:8px; border:2px solid transparent; }
   .item.open { border-color:var(--accent); background:var(--bg3); }
-  .row { display:flex; align-items:center; gap:14px; padding:10px 18px; min-height:calc(var(--fs) * 1.9); cursor:pointer; }
+  .row { display:flex; flex-wrap:wrap; align-items:center; gap:14px; padding:10px 18px; min-height:calc(var(--fs) * 1.9); cursor:pointer; }
   .rank { width:calc(var(--fs) * 1.5); text-align:right; font-size:calc(var(--fs) * .8); font-weight:800; color:var(--fg-dim); flex-shrink:0; }
   .item:nth-child(-n+3) .rank { color:var(--accent); }
-  .kw { flex:1; min-width:0; font-size:var(--fs); font-weight:800; line-height:1.2; overflow-wrap:anywhere; }
+  .kw { flex:1; min-width:min(60%, 12em); font-size:var(--fs); font-weight:800; line-height:1.2; overflow-wrap:break-word; word-break:normal; }
   .cat { display:inline-block; font-size:calc(var(--fs) * .46); font-weight:700; padding:2px 10px; margin-left:10px; border-radius:8px; background:#222; color:var(--fg-mid); vertical-align:middle; }
   .cat.c { background:#16301f; color:var(--accent-bright); }
   .badge { font-size:calc(var(--fs) * .45); font-weight:800; padding:4px 12px; border-radius:8px; flex-shrink:0; }
@@ -116,6 +117,32 @@
     .detail { padding:2px 12px 12px 12px; }
     .news { font-size:16px; }
   }
+  /* Same phone rules, triggered by JS class when media query does not match (odd in-app browsers). */
+  html.phone .topbar { flex-wrap:wrap; gap:6px 8px; padding:6px 10px; }
+  html.phone .title { font-size:18px; margin-right:0; }
+  html.phone .spacer { display:none; }
+  html.phone .updated { order:9; flex-basis:100%; font-size:15px; }
+  html.phone .topbar .btn-sm { height:42px; min-width:42px; font-size:16px; padding:0 10px; }
+  html.phone #modeSeg .btn { height:42px; font-size:17px; padding:0 14px; }
+  html.phone .filters { padding:6px 10px 2px; gap:6px; }
+  html.phone .filters .btn { height:44px; font-size:17px; padding:0 14px; }
+  html.phone .row2 { flex-wrap:nowrap; overflow-x:auto; -webkit-overflow-scrolling:touch; gap:8px; padding:4px 10px 6px; scrollbar-width:none; }
+  html.phone .row2::-webkit-scrollbar { display:none; }
+  html.phone .row2 .seg { flex-shrink:0; }
+  html.phone .row2 .seg .btn { height:42px; font-size:16px; padding:0 12px; }
+  html.phone .list { padding:8px 8px 24px; }
+  html.phone .row { flex-wrap:wrap; gap:4px 10px; padding:10px 12px; min-height:0; }
+  html.phone .rank { width:auto; min-width:1.4em; font-size:22px; }
+  html.phone .kw { flex:1 1 calc(100% - 4em); min-width:0; font-size:min(var(--fs), 26px); overflow-wrap:break-word; word-break:normal; }
+  html.phone .badge { font-size:14px; padding:3px 9px; }
+  html.phone .stat { font-size:15px; min-width:0; }
+  html.phone .cat { font-size:13px; padding:1px 7px; margin-left:6px; }
+  html.phone .substat { font-size:14px; }
+    /* put source badge + stat on their own line under the keyword */
+  html.phone .row .badge { margin-left:calc(1.4em + 10px); }
+  html.phone .detail { padding:2px 12px 12px 12px; }
+  html.phone .news { font-size:16px; }
+
 </style>
 </head>
 <body>
@@ -403,6 +430,31 @@
     saveUi(); closeEditor(); render();
   };
 
+  const APP_VERSION = 'v3-phone';
+  function applyPhoneClass() {
+    const w = Math.min(window.innerWidth || 9999, document.documentElement.clientWidth || 9999);
+    const sw = (screen && screen.width) ? Math.min(screen.width, screen.height) : 9999;
+    const coarse = window.matchMedia && matchMedia('(pointer: coarse)').matches;
+    const phone = w <= 700 || (coarse && sw <= 700 && w <= 1000);
+    document.documentElement.classList.toggle('phone', phone);
+  }
+  applyPhoneClass();
+  window.addEventListener('resize', applyPhoneClass);
+  window.addEventListener('orientationchange', () => setTimeout(applyPhoneClass, 200));
+  // Version check: if a newer app is published, reload once with a cache-busting query.
+  async function checkVersion() {
+    try {
+      const res = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' });
+      if (!res.ok) return;
+      const v = (await res.json()).version;
+      if (v && v !== APP_VERSION && sessionStorage.getItem('tt.reloaded') !== v) {
+        sessionStorage.setItem('tt.reloaded', v);
+        location.replace(location.pathname + '?v=' + encodeURIComponent(v) + '&t=' + Date.now());
+      }
+    } catch {}
+  }
+  checkVersion();
+  setInterval(checkVersion, 5 * 60000);
   render();
   refresh();
   setInterval(refresh, 60000);

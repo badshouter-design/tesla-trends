@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: [index.html, collector/**, .github/workflows/collect.yml]
+    paths: [index.html, version.json, collector/**, .github/workflows/collect.yml]
 
 permissions:
   contents: write
@@ -42,7 +42,7 @@ jobs:
 
       - name: Assemble site
         run: |
-          cp index.html site/index.html
+          cp index.html version.json site/
           touch site/.nojekyll
 
       # Single orphan commit, force-pushed: repo history never grows.
