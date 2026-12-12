@@ -9,7 +9,7 @@ const OUT = path.resolve(process.argv[2] || 'site');
 const UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
 const KEEP_DAYS = 365;
 const TOP_PER_SOURCE = 50;
-const SOURCES = ['google', 'x', 'wiki', 'reddit', 'youtube', 'hn', 'news'];
+const SOURCES = ['google', 'x', 'wiki', 'youtube', 'hn', 'news']; // Reddit removed (API/RSS closed)
 const TRIM_AFTER_DAYS = 30; // older daily snapshots lose news/url/context fields to stay small
 const API_UA = 'tesla-trends/1.0 (https://github.com/badshouter-design/tesla-trends)';
 const MAX_RANK = 50; // rank score = (MAX_RANK + 1 - rank)
@@ -160,27 +160,6 @@ async function collectYouTube() {
   return { items };
 }
 
-// Reddit popular is blocked for GitHub runner IPs, so the Mac mini collects it into branch x-data (reddit.json).
-const SUB_CAT = {
-  Sports: 'nba nfl soccer sports hockey baseball mma formula1 cfb nbadiscussion tennis golf boxing wwe nascar collegebasketball mlb nhl fantasyfootball sportsbook',
-  Tech: 'technology gadgets apple android futurology programming science space pcgaming games gaming nvidia tesla teslamotors artificial chatgpt openai singularity technews iphone',
-  Politics: 'politics news worldnews usanews conservative democrats law neutralnews anythinggoesnews usanews',
-  Culture: 'movies television music popculture entertainment anime celebs hiphopheads kpop popheads television netflix marvelstudios starwars gaming memes funny aww',
-  Art: 'art museum design architecture photography itookapicture earthporn',
-};
-const SUB_MAP = Object.fromEntries(Object.entries(SUB_CAT).flatMap(([c, subs]) => subs.split(' ').map((sub) => [sub, c])));
-async function collectRedditFromMac() {
-  let raw;
-  try { raw = await get('https://raw.githubusercontent.com/badshouter-design/tesla-trends/x-data/reddit.json?t=' + Date.now(), API_UA); }
-  catch (e) { if (/404/.test(e.message)) return null; throw e; } // Mac has no Reddit credentials yet -> skipped
-  const j = JSON.parse(raw);
-  const age = Date.now() - new Date(j.fetchedAt).getTime();
-  if (!(age < X_MAX_AGE_MS)) throw new Error('reddit.json is stale (' + Math.round(age / 60000) + ' min old)');
-  const items = (j.items || []).slice(0, 50).map((x, i) => mkItem('reddit', i + 1, x.title, { traffic: x.score, context: 'r/' + x.subreddit + ' · 댓글 ' + (x.comments ?? 0), url: x.permalink ? 'https://www.reddit.com' + x.permalink : undefined, hint: SUB_MAP[String(x.subreddit || '').toLowerCase()] }));
-  if (!items.length) throw new Error('reddit.json has no items');
-  return { items, asOf: j.fetchedAt, via: 'mac' };
-}
-
 // ---------- rule-based categories ----------
 const TEAMS = 'lakers celtics warriors knicks nets bulls heat bucks sixers 76ers suns nuggets mavericks clippers spurs rockets thunder timberwolves cavaliers pacers hawks hornets magic pistons raptors wizards grizzlies pelicans jazz kings blazers cowboys eagles chiefs bills ravens bengals steelers browns texans colts jaguars titans broncos raiders chargers dolphins patriots jets giants commanders packers vikings lions bears saints falcons panthers buccaneers 49ers seahawks rams cardinals yankees dodgers mets red sox cubs braves astros phillies padres blue jays orioles guardians twins mariners rangers rays bruins rangers penguins capitals maple leafs canadiens oilers flames canucks lightning panthers avalanche golden knights'.split(' ');
 const CATS = {
@@ -202,7 +181,7 @@ function categorize(keyword, news, hint) {
     let score = re.test(kw) ? 3 : 0;
     if (c === 'Sports' && /[a-z0-9]vs[a-z0-9]/.test(kw)) score = 3; // hashtags like #SASvsBOS
     for (const t of titles) if (re.test(t)) score += 1;
-    if (hint === c) score += 2; // subreddit / YouTube category / HN hint
+    if (hint === c) score += 2; // YouTube category / HN hint
     if (score > bestScore) { best = c; bestScore = score; }
   }
   return bestScore >= 2 ? best : 'Other';
@@ -321,7 +300,6 @@ const jobs = {
   google: async () => ({ items: await collectGoogle() }),
   x: collectX,
   wiki: collectWiki,
-  reddit: collectRedditFromMac,
   youtube: collectYouTube,
   hn: collectHN,
   news: collectNews,

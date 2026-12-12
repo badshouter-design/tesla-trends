@@ -58,7 +58,6 @@
   .badge.google { background:#1f3b6e; color:#9ec1ff; }
   .badge.x { background:#e8e8e8; color:#000; }
   .badge.wiki { background:#3a3a3a; color:#ddd; }
-  .badge.reddit { background:#ff4500; color:#fff; }
   .badge.youtube { background:#c4302b; color:#fff; }
   .badge.hn { background:#ff6600; color:#000; }
   .badge.news { background:#5b3a8c; color:#e6d6ff; }
@@ -113,7 +112,6 @@
       <button class="btn" data-src="google" type="button">Google</button>
       <button class="btn" data-src="x" type="button">X</button>
       <button class="btn" data-src="wiki" type="button">위키</button>
-      <button class="btn" data-src="reddit" type="button">레딧</button>
       <button class="btn" data-src="youtube" type="button">유튜브</button>
       <button class="btn" data-src="hn" type="button">HN</button>
       <button class="btn" data-src="news" type="button">뉴스</button>
@@ -151,7 +149,7 @@
   'use strict';
   const DEFAULT_CATS = [['Tech','테크'],['Sports','스포츠'],['Culture','문화'],['Art','아트'],['Politics','정치'],['Other','기타']];
   const DEF_LABEL = Object.fromEntries(DEFAULT_CATS);
-  const SRC = { google:{ label:'Google', unit:'검색' }, x:{ label:'X', unit:'게시물' }, wiki:{ label:'위키', unit:'조회' }, reddit:{ label:'레딧', unit:'추천' }, youtube:{ label:'유튜브', unit:'조회' }, hn:{ label:'HN', unit:'점' }, news:{ label:'뉴스', unit:'' } };
+  const SRC = { google:{ label:'Google', unit:'검색' }, x:{ label:'X', unit:'게시물' }, wiki:{ label:'위키', unit:'조회' }, youtube:{ label:'유튜브', unit:'조회' }, hn:{ label:'HN', unit:'점' }, news:{ label:'뉴스', unit:'' } };
   const SEEDS = [
     { id:'seed-space', name:'우주', keywords:'space, NASA, SpaceX, rocket, astronaut, Starship, Artemis, Mars, moon, satellite, telescope' },
     { id:'seed-cook',  name:'요리', keywords:'recipe, cooking, chef, food, restaurant, baking, cookie, dinner, kitchen, thanksgiving' },
@@ -166,6 +164,7 @@
   let customCats = lsGet(LS.cats, null);
   if (!Array.isArray(customCats)) { customCats = JSON.parse(JSON.stringify(SEEDS)); lsSet(LS.cats, customCats); }
   const ui = Object.assign({ mode:'live', period:'today', cat:'all', src:'all' }, lsGet(LS.ui, {}));
+  if (ui.src !== 'all' && !SRC[ui.src]) ui.src = 'all'; // previously selected source was removed
   let fontPx = lsGet(LS.font, 34);
   const data = { live:null, period:{} };
   const open = new Set();
@@ -233,6 +232,7 @@
   function visibleItems(items) {
     const out = [];
     for (const it of items) {
+      if (!SRC[it.source]) continue; // drop removed sources (e.g. old Reddit data in period files)
       if (ui.src !== 'all' && it.source !== ui.src) continue;
       const t = tag(it);
       if (ui.cat !== 'all') {
