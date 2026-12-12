@@ -1,0 +1,57 @@
+name: collect-and-publish
+
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [index.html, collector/**, .github/workflows/collect.yml]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # Previous published data (snapshots) lives on the gh-pages branch.
+      - name: Fetch previous data
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          rm -rf site
+          git clone --depth 1 --branch gh-pages "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git" site || mkdir site
+          rm -rf site/.git
+
+      - name: Collect trends
+        run: node collector/collect.mjs site
+
+      - name: Assemble site
+        run: |
+          cp index.html site/index.html
+          touch site/.nojekyll
+
+      # Single orphan commit, force-pushed: repo history never grows.
+      - name: Publish to gh-pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd site
+          git init -q -b gh-pages
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "data $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -q --force "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git" gh-pages
