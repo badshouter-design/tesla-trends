@@ -88,6 +88,34 @@
   textarea { resize:none; height:76px; line-height:1.35; }
   input:focus, textarea:focus { border-color:var(--accent); }
   .ed-actions { display:flex; gap:10px; flex-wrap:wrap; margin-top:6px; }
+
+  /* Phones (portrait ~360-480px): wrap instead of squeezing. Tesla/desktop layout unchanged. */
+  @media (max-width: 700px) {
+    .topbar { flex-wrap:wrap; gap:6px 8px; padding:6px 10px; }
+    .title { font-size:18px; margin-right:0; }
+    .spacer { display:none; }
+    .updated { order:9; flex-basis:100%; font-size:15px; }
+    .topbar .btn-sm { height:42px; min-width:42px; font-size:16px; padding:0 10px; }
+    #modeSeg .btn { height:42px; font-size:17px; padding:0 14px; }
+    .filters { padding:6px 10px 2px; gap:6px; }
+    .filters .btn { height:44px; font-size:17px; padding:0 14px; }
+    .row2 { flex-wrap:nowrap; overflow-x:auto; -webkit-overflow-scrolling:touch; gap:8px; padding:4px 10px 6px; scrollbar-width:none; }
+    .row2::-webkit-scrollbar { display:none; }
+    .row2 .seg { flex-shrink:0; }
+    .row2 .seg .btn { height:42px; font-size:16px; padding:0 12px; }
+    .list { padding:8px 8px 24px; }
+    .row { flex-wrap:wrap; gap:4px 10px; padding:10px 12px; min-height:0; }
+    .rank { width:auto; min-width:1.4em; font-size:22px; }
+    .kw { flex:1 1 calc(100% - 4em); min-width:0; font-size:min(var(--fs), 26px); overflow-wrap:break-word; word-break:normal; }
+    .badge { font-size:14px; padding:3px 9px; }
+    .stat { font-size:15px; min-width:0; }
+    .cat { font-size:13px; padding:1px 7px; margin-left:6px; }
+    .substat { font-size:14px; }
+    /* put source badge + stat on their own line under the keyword */
+    .row .badge { margin-left:calc(1.4em + 10px); }
+    .detail { padding:2px 12px 12px 12px; }
+    .news { font-size:16px; }
+  }
 </style>
 </head>
 <body>
