@@ -61,7 +61,20 @@ async function collectGoogle() {
   }).filter((x) => x.keyword);
 }
 
-async function collectX() {
+// X trends are collected by a launchd job on the owner's Mac mini (trends24.in blocks GitHub runner IPs with 403)
+// and force-pushed to branch x-data as x.json. Use it if fresh (< 45 min).
+const X_MAX_AGE_MS = 45 * 60 * 1000;
+async function collectXFromMac() {
+  const txt = await get('https://raw.githubusercontent.com/badshouter-design/tesla-trends/x-data/x.json?t=' + Date.now());
+  const j = JSON.parse(txt);
+  const age = Date.now() - new Date(j.fetchedAt).getTime();
+  if (!(age < X_MAX_AGE_MS)) throw new Error('x-data is stale (' + Math.round(age / 60000) + ' min old)');
+  const items = (j.items || []).map((x, i) => ({ keyword: x.keyword, source: 'x', rank: x.rank || i + 1, traffic: x.traffic ?? null, trafficText: x.trafficText ?? null, news: [] })).filter((x) => x.keyword);
+  if (!items.length) throw new Error('x-data has no items');
+  return { items, asOf: j.asOf, via: 'mac', fetchedAt: j.fetchedAt };
+}
+
+async function collectXDirect() {
   const html = await get('https://trends24.in/united-states/');
   // each hourly card: <h3 class=title data-timestamp=...> ... <ol class=trend-card__list> <li>...</li> </ol>
   const cards = [...html.matchAll(/<h3[^>]*data-timestamp=["']?([\d.]+)["']?[^>]*>[\s\S]*?<ol[^>]*trend-card__list[^>]*>([\s\S]*?)<\/ol>/g)]
@@ -75,7 +88,16 @@ async function collectX() {
       traffic: m[2] ? parseInt(m[2], 10) : null, trafficText: (m[3] || '').trim() || null, news: [],
     })).filter((x) => x.keyword);
   if (!items.length) throw new Error('no trend items parsed');
-  return { items, asOf: new Date(latest.ts * 1000).toISOString() };
+  return { items, asOf: new Date(latest.ts * 1000).toISOString(), via: 'direct' };
+}
+
+async function collectX() {
+  try { return await collectXFromMac(); }
+  catch (e1) {
+    console.error('x-data failed:', e1.message);
+    try { return await collectXDirect(); }
+    catch (e2) { throw new Error('x-data: ' + e1.message + '; direct: ' + e2.message); }
+  }
 }
 
 // ---------- rule-based categories ----------
@@ -213,7 +235,7 @@ try {
 } catch (e) { sources.google = { ok: false, count: 0, error: String(e.message || e) }; console.error('Google failed:', e); }
 try {
   const x = await collectX();
-  sources.x = { ok: true, count: x.items.length, asOf: x.asOf };
+  sources.x = { ok: true, count: x.items.length, asOf: x.asOf, via: x.via };
   items.push(...x.items);
 } catch (e) { sources.x = { ok: false, count: 0, error: String(e.message || e) }; console.error('X failed:', e); }
 
