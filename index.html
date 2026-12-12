@@ -57,6 +57,12 @@
   .badge { font-size:calc(var(--fs) * .45); font-weight:800; padding:4px 12px; border-radius:8px; flex-shrink:0; }
   .badge.google { background:#1f3b6e; color:#9ec1ff; }
   .badge.x { background:#e8e8e8; color:#000; }
+  .badge.wiki { background:#3a3a3a; color:#ddd; }
+  .badge.reddit { background:#ff4500; color:#fff; }
+  .badge.youtube { background:#c4302b; color:#fff; }
+  .badge.hn { background:#ff6600; color:#000; }
+  .badge.news { background:#5b3a8c; color:#e6d6ff; }
+  .seg .btn { padding:0 14px; }
   .stat { font-size:calc(var(--fs) * .55); color:var(--fg-mid); text-align:right; flex-shrink:0; min-width:calc(var(--fs) * 3); }
   .substat { font-size:calc(var(--fs) * .5); font-weight:600; color:var(--fg-mid); margin-top:2px; }
   .medline { font-size:calc(var(--fs) * .55); font-weight:700; color:var(--accent-bright); padding:4px 0 2px; }
@@ -106,6 +112,11 @@
       <button class="btn on" data-src="all" type="button">전체</button>
       <button class="btn" data-src="google" type="button">Google</button>
       <button class="btn" data-src="x" type="button">X</button>
+      <button class="btn" data-src="wiki" type="button">위키</button>
+      <button class="btn" data-src="reddit" type="button">레딧</button>
+      <button class="btn" data-src="youtube" type="button">유튜브</button>
+      <button class="btn" data-src="hn" type="button">HN</button>
+      <button class="btn" data-src="news" type="button">뉴스</button>
     </div>
     <div class="seg hidden" id="periodSeg">
       <button class="btn on" data-p="today" type="button">오늘</button>
@@ -140,6 +151,7 @@
   'use strict';
   const DEFAULT_CATS = [['Tech','테크'],['Sports','스포츠'],['Culture','문화'],['Art','아트'],['Politics','정치'],['Other','기타']];
   const DEF_LABEL = Object.fromEntries(DEFAULT_CATS);
+  const SRC = { google:{ label:'Google', unit:'검색' }, x:{ label:'X', unit:'게시물' }, wiki:{ label:'위키', unit:'조회' }, reddit:{ label:'레딧', unit:'추천' }, youtube:{ label:'유튜브', unit:'조회' }, hn:{ label:'HN', unit:'점' }, news:{ label:'뉴스', unit:'' } };
   const SEEDS = [
     { id:'seed-space', name:'우주', keywords:'space, NASA, SpaceX, rocket, astronaut, Starship, Artemis, Mars, moon, satellite, telescope' },
     { id:'seed-cook',  name:'요리', keywords:'recipe, cooking, chef, food, restaurant, baking, cookie, dinner, kitchen, thanksgiving' },
@@ -257,8 +269,8 @@
     $('updated').className = 'updated' + (stale ? ' stale' : '');
     if (stale) msgs.push('⚠ 데이터가 ' + Math.round(ageMin) + '분 전 것이에요. 수집이 늦어지고 있을 수 있어요.');
     if (ui.mode === 'live') {
-      if (d.sources && d.sources.x && !d.sources.x.ok) msgs.push('X 트렌드를 지금은 가져오지 못했어요. (Google만 표시)');
-      if (d.sources && d.sources.google && !d.sources.google.ok) msgs.push('Google 트렌드를 지금은 가져오지 못했어요. (X만 표시)');
+      const failed = Object.keys(SRC).filter((k) => d.sources && d.sources[k] && !d.sources[k].ok && !d.sources[k].skipped).map((k) => SRC[k].label);
+      if (failed.length) msgs.push(failed.join(', ') + ' 데이터를 지금은 가져오지 못했어요.');
     } else {
       const lab = { today:'오늘', '7d':'최근 7일', '30d':'최근 30일', '1y':'최근 1년' }[ui.period];
       if (d.daysCovered < d.windowDays) $('note').textContent = lab + ' · 수집 시작 후 ' + d.daysCovered + '일치 데이터 (' + d.runs + '회 수집)';
@@ -269,8 +281,8 @@
 
     const vis = visibleItems(d.items || []);
     if (!vis.length) {
-      const dead = d.sources && d.sources[ui.src] && d.sources[ui.src].ok === false;
-      if (ui.mode === 'live' && dead) { $('list').innerHTML = '<div class="empty">' + (ui.src === 'x' ? 'X' : 'Google') + ' 트렌드를 지금은 가져오지 못했어요.<br>잠시 뒤 다시 확인해요.</div>'; return; }
+      const st = d.sources && d.sources[ui.src];
+      if (ui.mode === 'live' && st && !st.ok) { $('list').innerHTML = '<div class="empty">' + SRC[ui.src].label + (st.skipped ? ' 소스는 아직 연결 전이에요.<br>(설정이 끝나면 자동으로 나와요.)' : ' 데이터를 지금은 가져오지 못했어요.<br>잠시 뒤 다시 확인해요.') + '</div>'; return; }
       let why = ui.cat.startsWith('c:') ? '이 카테고리의 키워드(영어 포함)에 맞는 트렌드가 아직 없어요.<br>⚙ 카테고리 편집에서 키워드를 더 넣어 보세요.' : '지금 조건에 맞는 트렌드가 없어요.';
       if (ui.mode === 'period' && !(d.items || []).length) why = '아직 모인 데이터가 없어요.';
       $('list').innerHTML = '<div class="empty">' + why + '</div>';
@@ -285,8 +297,10 @@
     const catHtml = '<span class="cat' + (t.customs.length ? ' c' : '') + '">' + esc(catLabel) + '</span>';
     let stat; let sub = '';
     if (ui.mode === 'live') {
-      const tr = it.source === 'x' ? (it.trafficText ? it.trafficText + ' 게시물' : '') : (it.trafficText ? it.trafficText + ' 검색' : '');
+      const unit = SRC[it.source].unit;
+      const tr = it.trafficText ? it.trafficText + (unit ? ' ' + unit : '') : '';
       stat = '<div class="stat">' + esc(tr) + '</div>';
+      if (it.context) sub = '<div class="substat">' + esc(it.context) + '</div>';
     } else {
       stat = '<div class="stat">' + (it.maxTraffic ? '최대 ' + esc(fmtNum(it.maxTraffic)) : '') + '</div>';
       sub = '<div class="substat">등장 ' + it.appearances + '회 · ' + it.days + '일 · 최고 ' + it.bestRank + '위 · 중앙 ' + fmtRank(it.medianRank) + '위</div>';
@@ -294,14 +308,17 @@
     let detail = '';
     if (isOpen) {
       const news = (it.news || []).slice(0, 3).map((nw) => '<a class="news" target="_blank" rel="noopener" href="' + esc(nw.url) + '">' + esc(nw.title) + (nw.source ? '<span>' + esc(nw.source) + '</span>' : '') + '</a>').join('');
-      const ext = it.source === 'x'
-        ? '<a class="news ext" target="_blank" rel="noopener" href="https://x.com/search?q=' + encodeURIComponent(it.keyword) + '">X에서 검색 ↗</a>'
-        : '<a class="news ext" target="_blank" rel="noopener" href="https://www.google.com/search?q=' + encodeURIComponent(it.keyword) + '&tbm=nws">Google 뉴스에서 검색 ↗</a>';
+      const ext = it.url
+        ? '<a class="news ext" target="_blank" rel="noopener" href="' + esc(it.url) + '">원문 열기 ↗</a>'
+        : it.source === 'x'
+          ? '<a class="news ext" target="_blank" rel="noopener" href="https://x.com/search?q=' + encodeURIComponent(it.keyword) + '">X에서 검색 ↗</a>'
+          : '<a class="news ext" target="_blank" rel="noopener" href="https://www.google.com/search?q=' + encodeURIComponent(it.keyword) + '&tbm=nws">Google 뉴스에서 검색 ↗</a>';
+      const ctx = ui.mode === 'period' && it.context ? '<div class="nonews">' + esc(it.context) + '</div>' : '';
       const med = ui.mode === 'period' ? '<div class="medline">하루 등장 중앙값 ' + fmtRank(it.medianDailyAppearances) + '회</div>' : '';
-      detail = '<div class="detail">' + med + (news || '<div class="nonews">저장된 관련 뉴스가 없어요.</div>') + ext + '</div>';
+      detail = '<div class="detail">' + med + ctx + (news || (it.url ? '' : '<div class="nonews">저장된 관련 뉴스가 없어요.</div>')) + ext + '</div>';
     }
     return '<div class="item' + (isOpen ? ' open' : '') + '"><div class="row" data-key="' + esc(key) + '"><div class="rank">' + n + '</div>' +
-      '<div class="kw">' + esc(it.keyword) + catHtml + sub + '</div><span class="badge ' + it.source + '">' + (it.source === 'x' ? 'X' : 'Google') + '</span>' + stat + '</div>' + detail + '</div>';
+      '<div class="kw">' + esc(it.keyword) + catHtml + sub + '</div><span class="badge ' + it.source + '">' + SRC[it.source].label + '</span>' + stat + '</div>' + detail + '</div>';
   }
 
   // ---------- events ----------

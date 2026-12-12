@@ -1,4 +1,4 @@
-// X (Twitter) US trends from trends24.in -> x.json -> force-pushed as a single orphan commit to branch x-data.
+// X (Twitter) US trends from trends24.in -> x.json and Reddit popular -> reddit.json, force-pushed together as a single orphan commit to branch x-data.
 // Runs on the Mac via launchd every 15 min. DRY=1 only writes x.json (no push).
 import fs from 'node:fs';
 import os from 'node:os';
@@ -53,24 +53,58 @@ function parse(html) {
   return { items, asOf: new Date(latest.ts * 1000).toISOString() };
 }
 
+// Reddit blocks anonymous JSON/RSS (403/429). Official app-only OAuth needs a free "script" app from reddit.com/prefs/apps:
+// put REDDIT_CLIENT_ID=... and REDDIT_CLIENT_SECRET=... in ~/tesla-trends-x/reddit.env. Without it, Reddit is skipped.
+function redditCreds() {
+  try {
+    const env = Object.fromEntries(fs.readFileSync(path.join(DIR, 'reddit.env'), 'utf8').split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#')).map((l) => { const i = l.indexOf('='); return [l.slice(0, i).trim(), l.slice(i + 1).trim()]; }));
+    return env.REDDIT_CLIENT_ID && env.REDDIT_CLIENT_SECRET ? env : null;
+  } catch { return null; }
+}
+async function fetchReddit() {
+  const c = redditCreds();
+  if (!c) return null;
+  const ua = 'tesla-trends/1.0 (personal dashboard; https://github.com/badshouter-design/tesla-trends)';
+  const tokRes = await fetch('https://www.reddit.com/api/v1/access_token', { method: 'POST', headers: { 'User-Agent': ua, 'Authorization': 'Basic ' + Buffer.from(c.REDDIT_CLIENT_ID + ':' + c.REDDIT_CLIENT_SECRET).toString('base64'), 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'grant_type=client_credentials', signal: AbortSignal.timeout(30000) });
+  if (!tokRes.ok) throw new Error('reddit token HTTP ' + tokRes.status);
+  const tok = (await tokRes.json()).access_token;
+  if (!tok) throw new Error('reddit token missing');
+  const res = await fetch('https://oauth.reddit.com/r/popular?geo_filter=US&limit=60&raw_json=1', { headers: { 'User-Agent': ua, 'Authorization': 'Bearer ' + tok }, signal: AbortSignal.timeout(30000) });
+  if (!res.ok) throw new Error('reddit HTTP ' + res.status);
+  const j = await res.json();
+  const items = (j.data?.children || []).map((c2) => c2.data).filter((d) => d && d.title && !d.over_18 && !d.stickied)
+    .slice(0, 50).map((d, i) => ({ rank: i + 1, title: d.title, subreddit: d.subreddit, score: d.score, comments: d.num_comments, permalink: d.permalink }));
+  if (!items.length) throw new Error('no reddit items');
+  return items;
+}
+
+let updated = 0;
 try {
   const { items, asOf } = parse(await getHtml());
-  const out = { fetchedAt: new Date().toISOString(), asOf, count: items.length, items };
-  fs.writeFileSync(path.join(DIR, 'x.json'), JSON.stringify(out));
-  log('fetched ' + items.length + ' items (asOf ' + asOf + ')');
-  if (process.env.DRY) { log('DRY run: no push'); process.exit(0); }
-  const work = fs.mkdtempSync(path.join(os.tmpdir(), 'tt-x-'));
-  try {
-    fs.copyFileSync(path.join(DIR, 'x.json'), path.join(work, 'x.json'));
-    const sshCmd = 'ssh -i ' + KEY + ' -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=' + path.join(DIR, 'known_hosts');
-    const git = (...a) => execFileSync('/usr/bin/git', ['-c', 'core.sshCommand=' + sshCmd, '-c', 'user.name=tesla-trends-x', '-c', 'user.email=tesla-trends-x@users.noreply.github.com', ...a], { cwd: work, stdio: ['ignore', 'pipe', 'pipe'], timeout: 90000 }).toString();
-    git('init', '-q', '-b', 'x-data');
-    git('add', 'x.json');
-    git('commit', '-q', '-m', 'x trends ' + out.fetchedAt);
-    git('push', '-q', '--force', REMOTE, 'x-data');
-    log('pushed to x-data');
-  } finally { fs.rmSync(work, { recursive: true, force: true }); }
+  fs.writeFileSync(path.join(DIR, 'x.json'), JSON.stringify({ fetchedAt: new Date().toISOString(), asOf, count: items.length, items }));
+  log('X: fetched ' + items.length + ' items (asOf ' + asOf + ')'); updated++;
+} catch (e) { log('X ERROR ' + (e.message || e)); }
+try {
+  const items = await fetchReddit();
+  if (items) {
+    fs.writeFileSync(path.join(DIR, 'reddit.json'), JSON.stringify({ fetchedAt: new Date().toISOString(), count: items.length, items }));
+    log('Reddit: fetched ' + items.length + ' items'); updated++;
+  }
+} catch (e) { log('Reddit ERROR ' + (e.message || e)); }
+
+if (!updated) { log('nothing updated; not pushing'); process.exit(1); }
+if (process.env.DRY) { log('DRY run: no push'); process.exit(0); }
+const work = fs.mkdtempSync(path.join(os.tmpdir(), 'tt-x-'));
+try {
+  for (const f of ['x.json', 'reddit.json']) if (fs.existsSync(path.join(DIR, f))) fs.copyFileSync(path.join(DIR, f), path.join(work, f)); // consumers check fetchedAt for staleness
+  const sshCmd = 'ssh -i ' + KEY + ' -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=' + path.join(DIR, 'known_hosts');
+  const git = (...a) => execFileSync('/usr/bin/git', ['-c', 'core.sshCommand=' + sshCmd, '-c', 'user.name=tesla-trends-x', '-c', 'user.email=tesla-trends-x@users.noreply.github.com', ...a], { cwd: work, stdio: ['ignore', 'pipe', 'pipe'], timeout: 90000 }).toString();
+  git('init', '-q', '-b', 'x-data');
+  git('add', '-A');
+  git('commit', '-q', '-m', 'mac data ' + new Date().toISOString());
+  git('push', '-q', '--force', REMOTE, 'x-data');
+  log('pushed to x-data');
 } catch (e) {
-  log('ERROR ' + (e.stderr ? e.stderr.toString() : '') + (e.message || e));
+  log('PUSH ERROR ' + (e.stderr ? e.stderr.toString() : '') + (e.message || e));
   process.exit(1);
-}
+} finally { fs.rmSync(work, { recursive: true, force: true }); }
