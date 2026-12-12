@@ -269,6 +269,8 @@
 
     const vis = visibleItems(d.items || []);
     if (!vis.length) {
+      const dead = d.sources && d.sources[ui.src] && d.sources[ui.src].ok === false;
+      if (ui.mode === 'live' && dead) { $('list').innerHTML = '<div class="empty">' + (ui.src === 'x' ? 'X' : 'Google') + ' 트렌드를 지금은 가져오지 못했어요.<br>잠시 뒤 다시 확인해요.</div>'; return; }
       let why = ui.cat.startsWith('c:') ? '이 카테고리의 키워드(영어 포함)에 맞는 트렌드가 아직 없어요.<br>⚙ 카테고리 편집에서 키워드를 더 넣어 보세요.' : '지금 조건에 맞는 트렌드가 없어요.';
       if (ui.mode === 'period' && !(d.items || []).length) why = '아직 모인 데이터가 없어요.';
       $('list').innerHTML = '<div class="empty">' + why + '</div>';
