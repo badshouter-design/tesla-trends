@@ -81,7 +81,7 @@ try {
   git('init', '-q', '-b', 'x-data');
   // A push only starts workflows that exist in the pushed commit, and x-data is an orphan branch, so carry the workflow file along.
   try {
-    const wf = await fetch('https://raw.githubusercontent.com/badshouter-design/tesla-trends/main/.github/workflows/collect.yml?t=' + Date.now(), { headers: { 'User-Agent': UA } });
+    const wf = await fetch('https://api.github.com/repos/badshouter-design/tesla-trends/contents/.github/workflows/collect.yml?ref=main&t=' + Date.now(), { headers: { 'User-Agent': UA, 'Accept': 'application/vnd.github.raw', 'Cache-Control': 'no-cache' } }); // API is not CDN-cached like raw.githubusercontent
     if (wf.ok) {
       fs.mkdirSync(path.join(work, '.github', 'workflows'), { recursive: true });
       fs.writeFileSync(path.join(work, '.github', 'workflows', 'collect.yml'), await wf.text());
