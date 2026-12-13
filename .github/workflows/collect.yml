@@ -5,8 +5,7 @@ on:
     - cron: '7,22,37,52 * * * *'
   workflow_dispatch:
   push:
-    branches: [main]
-    paths: [index.html, version.json, collector/**, .github/workflows/collect.yml]
+    branches: [main, x-data]
 
 permissions:
   contents: write

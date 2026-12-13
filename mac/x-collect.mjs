@@ -61,7 +61,17 @@ try {
   log('X: fetched ' + items.length + ' items (asOf ' + asOf + ')'); updated++;
 } catch (e) { log('X ERROR ' + (e.message || e)); }
 
-if (!updated) { log('nothing updated; not pushing'); process.exit(1); }
+// Always push, even if the X fetch failed, so the x-data push keeps triggering collect-and-publish.
+if (!updated) {
+  let prev = {};
+  try { prev = JSON.parse(fs.readFileSync(path.join(DIR, 'x.json'), 'utf8')); } catch {}
+  fs.writeFileSync(path.join(DIR, 'x.json'), JSON.stringify({ ...prev, heartbeatAt: new Date().toISOString(), lastFetchFailed: true }));
+  log('X fetch failed; pushing heartbeat so the collector workflow still runs');
+} else {
+  // collectedAt changes every run, so every push is a new commit even when trends are unchanged.
+  const cur = JSON.parse(fs.readFileSync(path.join(DIR, 'x.json'), 'utf8'));
+  fs.writeFileSync(path.join(DIR, 'x.json'), JSON.stringify({ ...cur, collectedAt: new Date().toISOString() }));
+}
 if (process.env.DRY) { log('DRY run: no push'); process.exit(0); }
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'tt-x-'));
 try {
@@ -69,8 +79,16 @@ try {
   const sshCmd = 'ssh -i ' + KEY + ' -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=' + path.join(DIR, 'known_hosts');
   const git = (...a) => execFileSync('/usr/bin/git', ['-c', 'core.sshCommand=' + sshCmd, '-c', 'user.name=tesla-trends-x', '-c', 'user.email=tesla-trends-x@users.noreply.github.com', ...a], { cwd: work, stdio: ['ignore', 'pipe', 'pipe'], timeout: 90000 }).toString();
   git('init', '-q', '-b', 'x-data');
+  // A push only starts workflows that exist in the pushed commit, and x-data is an orphan branch, so carry the workflow file along.
+  try {
+    const wf = await fetch('https://raw.githubusercontent.com/badshouter-design/tesla-trends/main/.github/workflows/collect.yml?t=' + Date.now(), { headers: { 'User-Agent': UA } });
+    if (wf.ok) {
+      fs.mkdirSync(path.join(work, '.github', 'workflows'), { recursive: true });
+      fs.writeFileSync(path.join(work, '.github', 'workflows', 'collect.yml'), await wf.text());
+    } else log('workflow download HTTP ' + wf.status);
+  } catch (e) { log('workflow download failed: ' + (e.message || e)); }
   git('add', '-A');
-  git('commit', '-q', '-m', 'mac data ' + new Date().toISOString());
+  git('commit', '-q', '--allow-empty', '-m', 'mac data ' + new Date().toISOString());
   git('push', '-q', '--force', REMOTE, 'x-data');
   log('pushed to x-data');
 } catch (e) {
