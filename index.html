@@ -64,6 +64,7 @@
   .badge.news { background:#5b3a8c; color:#e6d6ff; }
   .seg .btn { padding:0 14px; }
   .stat { font-size:calc(var(--fs) * .55); color:var(--fg-mid); text-align:right; flex-shrink:0; min-width:calc(var(--fs) * 3); }
+  .ko { font-size:calc(var(--fs) * .55); font-weight:500; color:#8a8a8a; margin-top:3px; line-height:1.3; overflow-wrap:break-word; word-break:normal; }
   .substat { font-size:calc(var(--fs) * .5); font-weight:600; color:var(--fg-mid); margin-top:2px; }
   .medline { font-size:calc(var(--fs) * .55); font-weight:700; color:var(--accent-bright); padding:4px 0 2px; }
   .stat small { display:block; font-size:.8em; color:var(--fg-dim); }
@@ -112,6 +113,7 @@
     .stat { font-size:15px; min-width:0; }
     .cat { font-size:13px; padding:1px 7px; margin-left:6px; }
     .substat { font-size:14px; }
+    .ko { font-size:15px; }
     /* put source badge + stat on their own line under the keyword */
     .row .badge { margin-left:calc(1.4em + 10px); }
     .detail { padding:2px 12px 12px 12px; }
@@ -138,6 +140,7 @@
   html.phone .stat { font-size:15px; min-width:0; }
   html.phone .cat { font-size:13px; padding:1px 7px; margin-left:6px; }
   html.phone .substat { font-size:14px; }
+  html.phone .ko { font-size:15px; }
     /* put source badge + stat on their own line under the keyword */
   html.phone .row .badge { margin-left:calc(1.4em + 10px); }
   html.phone .detail { padding:2px 12px 12px 12px; }
@@ -373,7 +376,7 @@
       detail = '<div class="detail">' + med + ctx + (news || (it.url ? '' : '<div class="nonews">저장된 관련 뉴스가 없어요.</div>')) + ext + '</div>';
     }
     return '<div class="item' + (isOpen ? ' open' : '') + '"><div class="row" data-key="' + esc(key) + '"><div class="rank">' + n + '</div>' +
-      '<div class="kw">' + esc(it.keyword) + catHtml + sub + '</div><span class="badge ' + it.source + '">' + SRC[it.source].label + '</span>' + stat + '</div>' + detail + '</div>';
+      '<div class="kw">' + esc(it.keyword) + catHtml + (it.ko ? '<div class="ko">' + esc(it.ko) + '</div>' : '') + sub + '</div><span class="badge ' + it.source + '">' + SRC[it.source].label + '</span>' + stat + '</div>' + detail + '</div>';
   }
 
   // ---------- events ----------
@@ -430,7 +433,7 @@
     saveUi(); closeEditor(); render();
   };
 
-  const APP_VERSION = 'v3-phone';
+  const APP_VERSION = 'v4-ko';
   function applyPhoneClass() {
     const w = Math.min(window.innerWidth || 9999, document.documentElement.clientWidth || 9999);
     const sw = (screen && screen.width) ? Math.min(screen.width, screen.height) : 9999;

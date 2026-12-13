@@ -291,6 +291,62 @@ function buildPeriod(name, windowDays, today, nowIso) {
   return out;
 }
 
+
+// ---------- Korean translations (cached in translations.json on gh-pages) ----------
+// Free, keyless: Google gtx endpoint (same as tesla-lyrics), MyMemory as fallback. Failures are non-fatal.
+const TR_FILE = () => path.join(OUT, 'translations.json');
+const hasKorean = (s) => /[\uac00-\ud7a3]/.test(s);
+const norm = (s) => String(s).toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+async function gtxBatch(lines) {
+  const url = 'https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=ko&dt=t&q=' + encodeURIComponent(lines.join('\n'));
+  const res = await fetch(url, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(20000) });
+  if (!res.ok) throw new Error('gtx ' + res.status);
+  const j = await res.json();
+  const text = (j[0] || []).map((seg) => seg[0]).join('');
+  const parts = text.replace(/\n$/, '').split('\n');
+  if (parts.length !== lines.length) throw new Error('gtx align');
+  return parts.map((x) => x.trim());
+}
+async function myMemoryOne(line) {
+  const res = await fetch('https://api.mymemory.translated.net/get?langpair=en|ko&q=' + encodeURIComponent(line.slice(0, 450)), { signal: AbortSignal.timeout(20000) });
+  if (!res.ok) throw new Error('mymemory ' + res.status);
+  const j = await res.json();
+  const t = j?.responseData?.translatedText;
+  if (!t || /MYMEMORY WARNING|INVALID|QUERY LENGTH/i.test(t)) throw new Error('mymemory quota');
+  return String(t).trim();
+}
+async function translateAll(lists) {
+  const cache = readJson(TR_FILE(), {});
+  const all = [...new Set(lists.flat().map((it) => it.keyword.trim()).filter(Boolean))];
+  const todo = all.filter((k) => !(k in cache) && !hasKorean(k) && /[a-z]/i.test(k)).slice(0, 250);
+  let gtxDown = false, done = 0;
+  for (let i = 0; i < todo.length; i += 25) {
+    const batch = todo.slice(i, i + 25);
+    let out = null;
+    if (!gtxDown) {
+      try { out = await gtxBatch(batch); } catch (e) {
+        // batch alignment failed? try single lines below. If gtx is blocked (429), fall back to MyMemory.
+        if (/429|403/.test(e.message)) gtxDown = true;
+      }
+    }
+    for (let j = 0; j < batch.length; j++) {
+      let ko = out ? out[j] : null;
+      if (ko == null && !gtxDown) { try { ko = (await gtxBatch([batch[j]]))[0]; } catch (e) { if (/429|403/.test(e.message)) gtxDown = true; } }
+      if (ko == null) { try { ko = await myMemoryOne(batch[j]); } catch { ko = null; } }
+      if (ko != null) { cache[batch[j]] = ko; done++; }
+    }
+  }
+  // keep cache bounded
+  const keys = Object.keys(cache);
+  if (keys.length > 20000) for (const k of keys.slice(0, keys.length - 20000)) delete cache[k];
+  writeJson(TR_FILE(), cache);
+  for (const list of lists) for (const it of list) {
+    const ko = cache[it.keyword.trim()];
+    if (ko && norm(ko) !== norm(it.keyword)) it.ko = ko; // skip when translation equals the original (names, numbers)
+  }
+  return { todo: todo.length, done, cached: Object.keys(cache).length, gtxDown };
+}
+
 // ---------- main ----------
 const now = new Date();
 const nowIso = now.toISOString();
@@ -317,8 +373,14 @@ items.sort((a, b) => SOURCES.indexOf(a.source) - SOURCES.indexOf(b.source) || a.
 if (!items.length) { console.error('All sources failed; not publishing.'); process.exit(1); }
 for (const it of items) { it.category = categorize(it.keyword, it.news, it.hint); delete it.hint; }
 
-writeJson(path.join(OUT, 'trends.json'), { updatedAt: nowIso, sources, items });
+
 const today = updateSnapshot(items, sources, nowIso.slice(0, 19) + 'Z');
 const pruned = pruneSnapshots(today);
 const p = [buildPeriod('today', 1, today, nowIso), buildPeriod('7d', 7, today, nowIso), buildPeriod('30d', 30, today, nowIso), buildPeriod('1y', 365, today, nowIso)];
-console.log(JSON.stringify({ updatedAt: nowIso, sources: Object.fromEntries(Object.entries(sources).map(([k, v]) => [k, v.ok ? v.count : (v.skipped ? 'skipped' : 'FAIL: ' + v.error)])), kstDate: today, pruned, periodItems: p.map((x) => x.items.length), daysCovered: p.map((x) => x.daysCovered) }));
+let tr = null;
+try {
+  tr = await translateAll([items, ...p.map((x) => x.items)]);
+} catch (e) { console.error('translation failed:', e.message || e); }
+writeJson(path.join(OUT, 'trends.json'), { updatedAt: nowIso, sources, items });
+for (const x of p) writeJson(path.join(OUT, 'period', x.period + '.json'), x);
+console.log(JSON.stringify({ updatedAt: nowIso, translation: tr, sources: Object.fromEntries(Object.entries(sources).map(([k, v]) => [k, v.ok ? v.count : (v.skipped ? 'skipped' : 'FAIL: ' + v.error)])), kstDate: today, pruned, periodItems: p.map((x) => x.items.length), daysCovered: p.map((x) => x.daysCovered) }));
