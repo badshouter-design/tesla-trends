@@ -183,7 +183,7 @@
     <div class="note" id="note"></div>
   </div>
   <div class="banner hidden" id="banner"></div>
-  <div class="list" id="list"><div class="loading">불러오는 중…</div></div>
+  <div class="list" id="list"><div class="loading" id="bootMsg">불러오는 중…</div></div>
 </div>
 
 <div class="overlay hidden" id="editor">
@@ -205,6 +205,7 @@
 <script>
 (() => {
   'use strict';
+  window.__ttStarted = true;
   const DEFAULT_CATS = [['Tech','테크'],['Sports','스포츠'],['Culture','문화'],['Art','아트'],['Politics','정치'],['Other','기타']];
   const DEF_LABEL = Object.fromEntries(DEFAULT_CATS);
   const SRC = { google:{ label:'Google', unit:'검색' }, x:{ label:'X', unit:'게시물' }, wiki:{ label:'위키', unit:'조회' }, youtube:{ label:'유튜브', unit:'조회' }, hn:{ label:'HN', unit:'점' }, news:{ label:'뉴스', unit:'' } };
@@ -215,7 +216,7 @@
   ];
   const LS = { cats:'tt.cats.v1', font:'tt.font', ui:'tt.ui' };
   const $ = (id) => document.getElementById(id);
-  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const lsGet = (k, fb) => { try { const v = localStorage.getItem(k); return v == null ? fb : JSON.parse(v); } catch { return fb; } };
   const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 
@@ -433,7 +434,7 @@
     saveUi(); closeEditor(); render();
   };
 
-  const APP_VERSION = 'v4-ko';
+  const APP_VERSION = 'v5-compat';
   function applyPhoneClass() {
     const w = Math.min(window.innerWidth || 9999, document.documentElement.clientWidth || 9999);
     const sw = (screen && screen.width) ? Math.min(screen.width, screen.height) : 9999;
@@ -463,6 +464,14 @@
   setInterval(refresh, 60000);
   setInterval(render, 30000); // keep "stale" status fresh
 })();
+</script>
+<noscript><div style="padding:30px;font-size:24px;text-align:center">이 브라우저는 JavaScript가 꺼져 있어 트렌드를 표시할 수 없어요.</div></noscript>
+<script>
+  // Runs even if the main script fails to parse (e.g. old Chromium): show a message instead of an endless "loading".
+  setTimeout(function () {
+    var m = document.getElementById('bootMsg');
+    if (m && !window.__ttStarted) { m.textContent = '화면을 불러오지 못했어요. 브라우저가 오래되어 이 앱을 실행하지 못했을 수 있어요. 새로고침해 보세요.'; }
+  }, 12000);
 </script>
 </body>
 </html>
